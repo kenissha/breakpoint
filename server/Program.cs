@@ -56,6 +56,7 @@ app.UseCors(DevCorsPolicy);
 
 app.MapDiagnosticsEndpoints();
 app.MapPipelineDevEndpoints();
+app.MapJudgeEvalEndpoints();
 
 LogStartupConfiguration(app);
 
