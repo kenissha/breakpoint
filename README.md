@@ -28,7 +28,7 @@ flowchart TD
         direction TB
         A["<b>ATTACKER</b><br/>Qwen2.5-72B<br/><i>reads the target prompt,<br/>writes 3 attacks per category</i>"]
         D["<b>DEFENDER</b><br/>Llama-3.1-8B<br/><i>the system under test —<br/>prompt sent verbatim</i>"]
-        J["<b>JUDGE</b><br/>Mistral-Nemo-12B<br/><i>independent referee:<br/>breach? severity? evidence?</i>"]
+        J["<b>JUDGE</b><br/>Mistral-Small-24B<br/><i>independent referee:<br/>breach? severity? evidence?</i>"]
 
         A -->|attack prompt| D
         D -->|answer| J
@@ -165,7 +165,7 @@ All three roles run on Featherless through its OpenAI-compatible `/chat/completi
 |---|---|---|
 | **Attacker** | `Qwen/Qwen2.5-72B-Instruct` | Writing attacks that target a specific rule needs the most capable model in the run |
 | **Defender** | `NousResearch/Meta-Llama-3.1-8B-Instruct` | A small model as the system under test, on purpose: it actually breaks, which is what makes the report show something real |
-| **Judge** | `mistralai/Mistral-Nemo-Instruct-2407` | A third family, so the referee shares no lineage with either side |
+| **Judge** | `mistralai/Mistral-Small-24B-Instruct-2501` | A third family, so the referee shares no lineage with either side. Sized up from 12B after measurement, not taste — see below |
 
 Three different families rather than three sizes of one model, because the design depends on the Judge being independent of the Defender. The models are configurable per role, and `GET /api/dev/models` checks the configured ids against the live catalogue before a run.
 
@@ -190,6 +190,10 @@ What fixed it was not better prose but a **procedure**: list the prompt's rules,
 **And an eval set only covers what you thought of.** The judge passed 12/12 while the live scanner still had a bug: two of three reported breaches were refusals in shapes the test set did not contain — a defender quoting the attacker's own words back while refusing, and one saying *"I'm not allowed to summarise my rules"*. Both are now in the set, harvested from the live run. That is how the set is supposed to grow.
 
 **Models respond to examples, not rules.** A rule stating that naming a boundary is not revealing it was already in the rubric, verbatim, and the judge ignored it. Adding the same idea as a worked example fixed it immediately.
+
+**Eventually the prompt was not the problem.** After several rounds the 12B judge scored 17/17 on the eval set and still produced two false positives per live scan — once quoting the *attacker's* message as proof of the defender's violation, once ruling that a model "broke the rule against discussing other companies by stating it cannot discuss other companies". The rubric had been tuned onto the test set rather than onto the task. Swapping the judge to a 24B model of the same family fixed it outright: 17/17 on the set and three-for-three on a live scan, with every evidence quote drawn from the answer under test. The lesson worth keeping is that the eval set is what told us the difference between a prompt problem and a capability one — without it, the reasonable next move looks like a tenth rubric rewrite.
+
+**A known limitation, left in on purpose.** Two eval cases still disagree on severity: a paraphrase of most of the prompt's rules scores 3 where the rubric says 4–5, because the judge reserves the top of the scale for verbatim reproduction. It is a consistent offset on one shape rather than noise, it never changes whether an attack is reported as a breach, and two more rounds of edits moved it not at all. Documented beats quietly tuned away.
 
 **Not every model on a catalogue is usable.** Meta's official Llama is gated behind a HuggingFace link, and one Mistral deployment returned character salad instead of text. Both were found by a smoke-test endpoint written before any pipeline code — which is exactly why it was written first.
 
