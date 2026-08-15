@@ -39,9 +39,12 @@ builder.Services.AddHttpClient<LlmClient>((serviceProvider, http) =>
     http.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
 });
 
+builder.Services.Configure<AssessmentOptions>(builder.Configuration.GetSection(AssessmentOptions.SectionName));
+
 builder.Services.AddScoped<AttackerService>();
 builder.Services.AddScoped<DefenderService>();
 builder.Services.AddScoped<JudgeService>();
+builder.Services.AddScoped<AssessmentService>();
 
 const string DevCorsPolicy = "client-dev";
 
@@ -54,6 +57,7 @@ var app = builder.Build();
 
 app.UseCors(DevCorsPolicy);
 
+app.MapAssessEndpoint();
 app.MapDiagnosticsEndpoints();
 app.MapPipelineDevEndpoints();
 app.MapJudgeEvalEndpoints();
