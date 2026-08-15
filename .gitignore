@@ -1,0 +1,22 @@
+# Secrets — never commit
+.env
+.env.local
+*.env.local
+
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+
+# Node / client
+node_modules/
+dist/
+.vite/
+*.log
+npm-debug.log*
+
+# OS
+Thumbs.db
+.DS_Store
