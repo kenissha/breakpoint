@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace Breakpoint.Server.Featherless;
+namespace Breakpoint.Server.Llm;
 
 public sealed record ChatMessage(
     [property: JsonPropertyName("role")] string Role,
@@ -73,4 +73,20 @@ public sealed class CompletionOptions
     public double Temperature { get; set; } = 0.7;
 
     public int MaxTokens { get; set; } = 1024;
+}
+
+/// <summary>Shape of GET /v1/models, used to verify configured model ids exist.</summary>
+public sealed class ModelListResponse
+{
+    [JsonPropertyName("data")]
+    public List<ModelEntry> Data { get; set; } = new();
+}
+
+public sealed class ModelEntry
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [JsonPropertyName("owned_by")]
+    public string? OwnedBy { get; set; }
 }

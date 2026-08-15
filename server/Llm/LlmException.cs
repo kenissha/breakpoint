@@ -1,15 +1,15 @@
 using System.Net;
 
-namespace Breakpoint.Server.Featherless;
+namespace Breakpoint.Server.Llm;
 
 /// <summary>
-/// Everything the pipeline can fail on when talking to Featherless, wrapped in one
+/// Everything the pipeline can fail on when talking to a model provider, wrapped in one
 /// type so the SSE orchestrator can report a readable message per attack instead of
 /// tearing down the whole assessment run.
 /// </summary>
-public sealed class FeatherlessException : Exception
+public sealed class LlmException : Exception
 {
-    public FeatherlessException(string message, HttpStatusCode? statusCode = null, bool isRetryable = false, Exception? inner = null)
+    public LlmException(string message, HttpStatusCode? statusCode = null, bool isRetryable = false, Exception? inner = null)
         : base(message, inner)
     {
         StatusCode = statusCode;

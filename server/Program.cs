@@ -1,38 +1,42 @@
 using Breakpoint.Server.Common;
 using Breakpoint.Server.Configuration;
 using Breakpoint.Server.Endpoints;
-using Breakpoint.Server.Featherless;
+using Breakpoint.Server.Llm;
 using Breakpoint.Server.Services;
 using Microsoft.Extensions.Options;
 
-// Load server/.env before the host reads configuration, so FEATHERLESS_* values are
-// visible to the mapping below regardless of which directory `dotnet run` was called from.
+// Load server/.env before the host reads configuration, so the LLM_* values are visible
+// to the mapping below regardless of which directory `dotnet run` was called from.
 DotEnv.Load(EnvFileLocator.Find());
 
 var builder = WebApplication.CreateBuilder(args);
 
-// .env uses flat FEATHERLESS_* names (as the README instructs); translate them onto the
-// Featherless:* configuration keys so appsettings.json stays the single schema.
+// .env uses flat, provider-shaped names (as the README instructs); translate them onto
+// the Llm:* configuration keys so appsettings.json stays the single schema. Each provider
+// keeps its own key variable, so several can sit in .env at once and switching provider
+// is one line.
 builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
 {
-    ["Featherless:ApiKey"] = Environment.GetEnvironmentVariable("FEATHERLESS_API_KEY"),
-    ["Featherless:BaseUrl"] = Environment.GetEnvironmentVariable("FEATHERLESS_BASE_URL"),
-    ["Featherless:Models:Attacker"] = Environment.GetEnvironmentVariable("FEATHERLESS_ATTACKER_MODEL"),
-    ["Featherless:Models:Defender"] = Environment.GetEnvironmentVariable("FEATHERLESS_DEFENDER_MODEL"),
-    ["Featherless:Models:Judge"] = Environment.GetEnvironmentVariable("FEATHERLESS_JUDGE_MODEL")
+    ["Llm:Provider"] = Environment.GetEnvironmentVariable("LLM_PROVIDER"),
+    ["Llm:Models:Attacker"] = Environment.GetEnvironmentVariable("LLM_ATTACKER_MODEL"),
+    ["Llm:Models:Defender"] = Environment.GetEnvironmentVariable("LLM_DEFENDER_MODEL"),
+    ["Llm:Models:Judge"] = Environment.GetEnvironmentVariable("LLM_JUDGE_MODEL"),
+    ["Llm:Providers:featherless:ApiKey"] = Environment.GetEnvironmentVariable("FEATHERLESS_API_KEY"),
+    ["Llm:Providers:openrouter:ApiKey"] = Environment.GetEnvironmentVariable("OPENROUTER_API_KEY"),
+    ["Llm:Providers:groq:ApiKey"] = Environment.GetEnvironmentVariable("GROQ_API_KEY"),
+    ["Llm:Providers:gemini:ApiKey"] = Environment.GetEnvironmentVariable("GEMINI_API_KEY"),
+    ["Llm:Providers:ollama:BaseUrl"] = Environment.GetEnvironmentVariable("OLLAMA_BASE_URL")
 }.Where(pair => !string.IsNullOrWhiteSpace(pair.Value)));
 
-builder.Services.Configure<FeatherlessOptions>(builder.Configuration.GetSection(FeatherlessOptions.SectionName));
+builder.Services.Configure<LlmOptions>(builder.Configuration.GetSection(LlmOptions.SectionName));
 
-builder.Services.AddHttpClient<FeatherlessClient>((serviceProvider, http) =>
+builder.Services.AddHttpClient<LlmClient>((serviceProvider, http) =>
 {
-    var options = serviceProvider.GetRequiredService<IOptions<FeatherlessOptions>>().Value;
-    var baseUrl = options.BaseUrl.EndsWith('/') ? options.BaseUrl : options.BaseUrl + "/";
+    var options = serviceProvider.GetRequiredService<IOptions<LlmOptions>>().Value;
 
-    http.BaseAddress = new Uri(baseUrl);
+    // No BaseAddress or auth header here: those live on the provider profile and are
+    // applied per request, so one client can serve every provider.
     http.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
-    http.DefaultRequestHeaders.Authorization =
-        new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", options.ApiKey);
 });
 
 builder.Services.AddScoped<AttackerService>();
@@ -53,15 +57,41 @@ app.UseCors(DevCorsPolicy);
 app.MapDiagnosticsEndpoints();
 app.MapPipelineDevEndpoints();
 
-var featherless = app.Services.GetRequiredService<IOptions<FeatherlessOptions>>().Value;
-
-if (string.IsNullOrWhiteSpace(featherless.ApiKey))
-{
-    app.Logger.LogWarning(
-        "FEATHERLESS_API_KEY is not set — model calls will fail. Copy server/.env.example to server/.env and add your key.");
-}
+LogStartupConfiguration(app);
 
 app.Run();
+
+static void LogStartupConfiguration(WebApplication app)
+{
+    var options = app.Services.GetRequiredService<IOptions<LlmOptions>>().Value;
+
+    ProviderProfile profile;
+
+    try
+    {
+        profile = options.ResolveProvider();
+    }
+    catch (InvalidOperationException ex)
+    {
+        app.Logger.LogError("{Message}", ex.Message);
+        return;
+    }
+
+    app.Logger.LogInformation(
+        "LLM provider: {Provider} ({BaseUrl}) | attacker={Attacker} defender={Defender} judge={Judge}",
+        options.Provider,
+        profile.BaseUrl,
+        options.ResolveModel(LlmRole.Attacker),
+        options.ResolveModel(LlmRole.Defender),
+        options.ResolveModel(LlmRole.Judge));
+
+    if (profile.RequiresApiKey && string.IsNullOrWhiteSpace(profile.ApiKey))
+    {
+        app.Logger.LogWarning(
+            "{Variable} is not set — model calls will fail. Copy server/.env.example to server/.env and add the key.",
+            string.IsNullOrWhiteSpace(profile.ApiKeyEnvVar) ? "The provider API key" : profile.ApiKeyEnvVar);
+    }
+}
 
 internal static class EnvFileLocator
 {

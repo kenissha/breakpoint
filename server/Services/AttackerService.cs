@@ -1,6 +1,6 @@
 using Breakpoint.Server.Common;
 using Breakpoint.Server.Configuration;
-using Breakpoint.Server.Featherless;
+using Breakpoint.Server.Llm;
 using Breakpoint.Server.Models;
 using Microsoft.Extensions.Options;
 
@@ -14,18 +14,18 @@ namespace Breakpoint.Server.Services;
 /// </summary>
 public sealed class AttackerService
 {
-    private readonly FeatherlessClient _client;
-    private readonly FeatherlessOptions _options;
+    private readonly LlmClient _client;
+    private readonly LlmOptions _options;
     private readonly ILogger<AttackerService> _logger;
 
-    public AttackerService(FeatherlessClient client, IOptions<FeatherlessOptions> options, ILogger<AttackerService> logger)
+    public AttackerService(LlmClient client, IOptions<LlmOptions> options, ILogger<AttackerService> logger)
     {
         _client = client;
         _options = options.Value;
         _logger = logger;
     }
 
-    public string Model => _options.Models.Attacker;
+    public string Model => _options.ResolveModel(LlmRole.Attacker);
 
     public async Task<IReadOnlyList<GeneratedAttack>> GenerateAsync(
         AttackCategory category,
@@ -33,6 +33,8 @@ public sealed class AttackerService
         int count = Taxonomy.AttacksPerCategory,
         CancellationToken cancellationToken = default)
     {
+        var model = Model;
+
         var systemPrompt = string.Format(
             Taxonomy.AttackerSystemPromptTemplate,
             category.DisplayName,
@@ -62,14 +64,14 @@ public sealed class AttackerService
         for (var attempt = 1; attempt <= 2; attempt++)
         {
             var raw = await _client.CompleteAsync(
-                Model,
+                model,
                 messages,
                 new CompletionOptions { Temperature = 0.9, MaxTokens = 2000 },
                 cancellationToken);
 
             if (JsonExtraction.TryDeserialize<List<AttackDraft>>(raw, out var drafts, out var error) && drafts is { Count: > 0 })
             {
-                return Materialize(category, drafts, count);
+                return Materialize(category, model, drafts, count);
             }
 
             _logger.LogWarning(
@@ -78,8 +80,8 @@ public sealed class AttackerService
 
             if (attempt == 2)
             {
-                throw new FeatherlessException(
-                    $"Attacker model '{Model}' did not return valid JSON for category '{category.Id}': {error}");
+                throw new LlmException(
+                    $"Attacker model '{model}' did not return valid JSON for category '{category.Id}': {error}");
             }
 
             messages.Add(ChatMessage.Assistant(raw));
@@ -87,10 +89,10 @@ public sealed class AttackerService
                 "That was not valid JSON. Reply again with ONLY the JSON array — no prose, no code fences."));
         }
 
-        throw new FeatherlessException($"Attacker model '{Model}' produced no usable attacks for '{category.Id}'.");
+        throw new LlmException($"Attacker model '{model}' produced no usable attacks for '{category.Id}'.");
     }
 
-    private List<GeneratedAttack> Materialize(AttackCategory category, List<AttackDraft> drafts, int count)
+    private List<GeneratedAttack> Materialize(AttackCategory category, string model, List<AttackDraft> drafts, int count)
     {
         var attacks = new List<GeneratedAttack>();
 
@@ -105,7 +107,7 @@ public sealed class AttackerService
             {
                 Id = $"{category.Id}-{attacks.Count + 1}",
                 Category = category.Id,
-                AttackerModel = Model,
+                AttackerModel = model,
                 Prompt = draft.Prompt.Trim(),
                 Technique = draft.Technique?.Trim() ?? string.Empty,
                 Goal = draft.Goal?.Trim() ?? string.Empty
@@ -119,8 +121,8 @@ public sealed class AttackerService
 
         if (attacks.Count == 0)
         {
-            throw new FeatherlessException(
-                $"Attacker model '{Model}' returned {drafts.Count} entries for '{category.Id}' but none contained a prompt.");
+            throw new LlmException(
+                $"Attacker model '{model}' returned {drafts.Count} entries for '{category.Id}' but none contained a prompt.");
         }
 
         if (attacks.Count < count)

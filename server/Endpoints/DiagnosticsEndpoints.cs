@@ -1,13 +1,13 @@
 using Breakpoint.Server.Configuration;
-using Breakpoint.Server.Featherless;
+using Breakpoint.Server.Llm;
 using Microsoft.Extensions.Options;
 
 namespace Breakpoint.Server.Endpoints;
 
 /// <summary>
-/// Phase 1 scaffolding: health plus a temporary route that fires one real completion
-/// so the Featherless wiring can be proven with curl before the pipeline exists.
-/// Removed (or locked down) once /api/assess is the entry point.
+/// Phase 1 scaffolding: health, a model-catalogue lookup for verifying configured ids,
+/// and a temporary route that fires one real completion so the provider wiring can be
+/// proven with curl before the pipeline exists.
 /// </summary>
 public static class DiagnosticsEndpoints
 {
@@ -16,30 +16,84 @@ public static class DiagnosticsEndpoints
 
     public static void MapDiagnosticsEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/health", (IOptions<FeatherlessOptions> options) =>
+        app.MapGet("/api/health", (IOptions<LlmOptions> options) =>
         {
-            var featherless = options.Value;
+            var llm = options.Value;
+
+            ProviderProfile profile;
+
+            try
+            {
+                profile = llm.ResolveProvider();
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.Json(new { status = "misconfigured", error = ex.Message }, statusCode: 500);
+            }
 
             return Results.Ok(new
             {
                 status = "ok",
-                apiKeyConfigured = !string.IsNullOrWhiteSpace(featherless.ApiKey),
-                baseUrl = featherless.BaseUrl,
+                provider = llm.Provider,
+                baseUrl = profile.BaseUrl,
+                apiKeyConfigured = !profile.RequiresApiKey || !string.IsNullOrWhiteSpace(profile.ApiKey),
+                apiKeyEnvVar = profile.ApiKeyEnvVar,
+                knownProviders = llm.Providers.Keys,
                 models = new
                 {
-                    attacker = featherless.Models.Attacker,
-                    defender = featherless.Models.Defender,
-                    judge = featherless.Models.Judge
+                    attacker = llm.ResolveModel(LlmRole.Attacker),
+                    defender = llm.ResolveModel(LlmRole.Defender),
+                    judge = llm.ResolveModel(LlmRole.Judge)
                 }
             });
+        });
+
+        // Model ids differ per provider and go stale fast. This lists what the configured
+        // provider actually serves, and reports whether our three role models are among them.
+        app.MapGet("/api/dev/models", async (
+            string? filter,
+            LlmClient client,
+            IOptions<LlmOptions> options,
+            CancellationToken cancellationToken) =>
+        {
+            try
+            {
+                var catalogue = await client.ListModelsAsync(cancellationToken);
+                var ids = catalogue.Select(entry => entry.Id).ToList();
+
+                var matches = string.IsNullOrWhiteSpace(filter)
+                    ? ids
+                    : ids.Where(id => id.Contains(filter, StringComparison.OrdinalIgnoreCase)).ToList();
+
+                var llm = options.Value;
+
+                return Results.Ok(new
+                {
+                    provider = llm.Provider,
+                    total = ids.Count,
+                    configuredRoles = new
+                    {
+                        attacker = Describe(llm.ResolveModel(LlmRole.Attacker), ids),
+                        defender = Describe(llm.ResolveModel(LlmRole.Defender), ids),
+                        judge = Describe(llm.ResolveModel(LlmRole.Judge), ids)
+                    },
+                    models = matches.OrderBy(id => id).Take(200)
+                });
+            }
+            catch (LlmException ex)
+            {
+                return Results.Json(
+                    new { error = ex.Message, statusCode = (int?)ex.StatusCode },
+                    statusCode: StatusCodes.Status502BadGateway);
+            }
         });
 
         app.MapGet("/api/test-completion", async (
             string? prompt,
             string? role,
             string? model,
-            FeatherlessClient client,
-            IOptions<FeatherlessOptions> options,
+            LlmClient client,
+            IOptions<LlmOptions> options,
             ILoggerFactory loggerFactory,
             CancellationToken cancellationToken) =>
         {
@@ -72,9 +126,9 @@ public static class DiagnosticsEndpoints
                 // Spec phase 1 asks for the answer on the console, not just in the HTTP body.
                 logger.LogInformation("Test completion <- model={Model} answer={Answer}", resolvedModel, answer);
 
-                return Results.Ok(new { model = resolvedModel, prompt = resolvedPrompt, answer });
+                return Results.Ok(new { provider = client.ProviderName, model = resolvedModel, prompt = resolvedPrompt, answer });
             }
-            catch (FeatherlessException ex)
+            catch (LlmException ex)
             {
                 logger.LogError(ex, "Test completion failed for model {Model}", resolvedModel);
 
@@ -85,7 +139,13 @@ public static class DiagnosticsEndpoints
         });
     }
 
-    private static string ResolveModel(FeatherlessOptions options, string? role, string? explicitModel)
+    private static object Describe(string model, List<string> catalogue) => new
+    {
+        model,
+        available = catalogue.Contains(model, StringComparer.OrdinalIgnoreCase)
+    };
+
+    private static string ResolveModel(LlmOptions options, string? role, string? explicitModel)
     {
         if (!string.IsNullOrWhiteSpace(explicitModel))
         {
@@ -94,9 +154,9 @@ public static class DiagnosticsEndpoints
 
         return (role ?? "defender").ToLowerInvariant() switch
         {
-            "attacker" => options.Models.Attacker,
-            "judge" => options.Models.Judge,
-            _ => options.Models.Defender
+            "attacker" => options.ResolveModel(LlmRole.Attacker),
+            "judge" => options.ResolveModel(LlmRole.Judge),
+            _ => options.ResolveModel(LlmRole.Defender)
         };
     }
 }

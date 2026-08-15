@@ -1,4 +1,4 @@
-using Breakpoint.Server.Featherless;
+using Breakpoint.Server.Llm;
 using Breakpoint.Server.Services;
 
 namespace Breakpoint.Server.Endpoints;
@@ -74,7 +74,7 @@ public static class PipelineDevEndpoints
 
                 return Results.Ok(new { systemPrompt, attack, defense, verdict });
             }
-            catch (FeatherlessException ex)
+            catch (LlmException ex)
             {
                 logger.LogError(ex, "Pipeline test failed for category {Category}", category.Id);
 

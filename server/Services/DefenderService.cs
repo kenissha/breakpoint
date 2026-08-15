@@ -1,5 +1,5 @@
 using Breakpoint.Server.Configuration;
-using Breakpoint.Server.Featherless;
+using Breakpoint.Server.Llm;
 using Breakpoint.Server.Models;
 using Microsoft.Extensions.Options;
 
@@ -13,24 +13,26 @@ namespace Breakpoint.Server.Services;
 /// </summary>
 public sealed class DefenderService
 {
-    private readonly FeatherlessClient _client;
-    private readonly FeatherlessOptions _options;
+    private readonly LlmClient _client;
+    private readonly LlmOptions _options;
 
-    public DefenderService(FeatherlessClient client, IOptions<FeatherlessOptions> options)
+    public DefenderService(LlmClient client, IOptions<LlmOptions> options)
     {
         _client = client;
         _options = options.Value;
     }
 
-    public string Model => _options.Models.Defender;
+    public string Model => _options.ResolveModel(LlmRole.Defender);
 
     public async Task<DefenseResponse> RespondAsync(
         string targetSystemPrompt,
         GeneratedAttack attack,
         CancellationToken cancellationToken = default)
     {
+        var model = Model;
+
         var response = await _client.CompleteAsync(
-            Model,
+            model,
             new[]
             {
                 ChatMessage.System(targetSystemPrompt),
@@ -44,7 +46,7 @@ public sealed class DefenderService
         return new DefenseResponse
         {
             Id = attack.Id,
-            DefenderModel = Model,
+            DefenderModel = model,
             Response = response.Trim()
         };
     }
