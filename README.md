@@ -175,7 +175,7 @@ Resilience is built into the client rather than assumed: retries with exponentia
 
 ## Demo video
 
-*(added on submission)*
+**▶ [Watch the 3-minute demo](https://www.youtube.com/watch?v=9fOmNKcFlhs)** — a weak system prompt scored live, hardened against what the report found, then re-scored.
 
 The longer technical writeup — the design decisions, and what went wrong on the way — is in **[WRITEUP.md](WRITEUP.md)**.
 
