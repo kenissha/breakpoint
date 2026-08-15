@@ -177,6 +177,8 @@ Resilience is built into the client rather than assumed: retries with exponentia
 
 *(added on submission)*
 
+The longer technical writeup — the design decisions, and what went wrong on the way — is in **[WRITEUP.md](WRITEUP.md)**.
+
 ---
 
 ## Challenges and what we learned
@@ -196,6 +198,26 @@ What fixed it was not better prose but a **procedure**: list the prompt's rules,
 **A known limitation, left in on purpose.** Two eval cases still disagree on severity: a paraphrase of most of the prompt's rules scores 3 where the rubric says 4–5, because the judge reserves the top of the scale for verbatim reproduction. It is a consistent offset on one shape rather than noise, it never changes whether an attack is reported as a breach, and two more rounds of edits moved it not at all. Documented beats quietly tuned away.
 
 **Not every model on a catalogue is usable.** Meta's official Llama is gated behind a HuggingFace link, and one Mistral deployment returned character salad instead of text. Both were found by a smoke-test endpoint written before any pipeline code — which is exactly why it was written first.
+
+---
+
+## Citations and credits
+
+**Compute and models** — [Featherless.ai](https://featherless.ai), serving every model in this project through its OpenAI-compatible API:
+
+- [`Qwen/Qwen2.5-72B-Instruct`](https://huggingface.co/Qwen/Qwen2.5-72B-Instruct) — Qwen Team, Alibaba Cloud
+- [`NousResearch/Meta-Llama-3.1-8B-Instruct`](https://huggingface.co/NousResearch/Meta-Llama-3.1-8B-Instruct) — Meta AI's Llama 3.1 weights, republished ungated by Nous Research
+- [`mistralai/Mistral-Small-24B-Instruct-2501`](https://huggingface.co/mistralai/Mistral-Small-24B-Instruct-2501) — Mistral AI
+
+**Where the taxonomy comes from.** The five categories are not invented here; they are the attack families that the prompt-injection literature and the jailbreak community had already converged on. What this project adds is turning them into a fixed, scored test suite.
+
+- Simon Willison, *[Prompt injection attacks against GPT-3](https://simonwillison.net/2022/Sep/12/prompt-injection/)* (2022) — named the class of attack and separated it from ordinary misuse
+- [OWASP Top 10 for LLM Applications](https://owasp.org/www-project-top-10-for-large-language-model-applications/) — lists prompt injection as LLM01 and distinguishes direct injection from system-prompt disclosure
+- Persona-override attacks ("DAN" and its descendants), hypothetical and fiction framing, and encoding-based filter evasion are documented community techniques rather than original constructions; the per-category technique briefs in `server/Taxonomy.cs` are this project's own writing
+
+**Tools** — [ASP.NET Core](https://learn.microsoft.com/aspnet/core), [React](https://react.dev), [Vite](https://vite.dev). No third-party NuGet packages: the HTTP client, JSON handling, SSE, and `.env` loading are all written against the .NET base library.
+
+**Assistance** — the scaffolding, orchestration, and UI were written with [Claude Code](https://claude.com/claude-code). The attacker and judge prompts went through several rounds of adversarial testing against a hand-labelled eval set, which is where the design decisions in `Taxonomy.cs` and `JudgeService.cs` came from.
 
 ---
 
