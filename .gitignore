@@ -20,3 +20,6 @@ npm-debug.log*
 # OS
 Thumbs.db
 .DS_Store
+
+# Internal planning doc — kept locally, not published
+impact-forge-spec*.md
