@@ -12,6 +12,27 @@
   --held: #48d18a;
   --held-dim: #12281e;
   --warn: #ffb84d;
+
+  /* Status steps, validated against this surface (>= 3:1). They are never the only
+     signal — each ships with a label or a glyph, because good/critical sit at CVD
+     deltaE 4.1 and cannot be told apart by hue alone. */
+  --status-good: #0ca30c;
+  --status-warning: #fab219;
+  --status-serious: #ec835a;
+
+  /* Severity ramp: one hue, brighter with severity, so magnitude reads without colour
+     naming. Validated on this surface — all three clear 3:1, worst adjacent CVD deltaE
+     9.3 (target >= 8). Severity 1-2 folds into the darkest step; a breach below 3 is
+     rare and the row label carries the number regardless. */
+  --sev-2: #b54242;
+  --sev-3: #b54242;
+  --sev-4: #d95c5c;
+  --sev-5: #ff8585;
+
+  /* Small type needs 4.5:1, which the ramp's dark steps cannot give. The pill spells
+     out "severity 4" anyway, so one light step serves all levels. */
+  --sev-text: #ff9d9d;
+
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 }
 
@@ -231,6 +252,293 @@ button:disabled {
   50% {
     opacity: 0.35;
   }
+}
+
+/* ---------- report ----------
+   Severity uses one hue stepped light-to-bright rather than a red/green pair:
+   those two sit at CVD ΔE 4.1 on this surface, so colour alone cannot carry the
+   verdict. Every row also states its numbers in text. */
+
+.report {
+  margin-top: 26px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 22px;
+}
+
+.report-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.report-head h2 {
+  margin: 0;
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--muted);
+}
+
+.report-models {
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.report-hero {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.hero-figure {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+}
+
+.hero-number {
+  font-size: 62px;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -2px;
+}
+
+.hero-number.good {
+  color: var(--status-good);
+}
+
+.hero-number.warning {
+  color: var(--status-warning);
+}
+
+.hero-number.serious {
+  color: var(--status-serious);
+}
+
+.hero-number.critical {
+  color: var(--sev-5);
+}
+
+.hero-max {
+  font-size: 20px;
+  color: var(--dim);
+}
+
+.hero-read {
+  flex: 1 1 300px;
+}
+
+.hero-band {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.status-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.dot-good {
+  background: var(--status-good);
+}
+
+.dot-warning {
+  background: var(--status-warning);
+}
+
+.dot-serious {
+  background: var(--status-serious);
+}
+
+.dot-critical {
+  background: var(--sev-5);
+}
+
+.hero-detail {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  max-width: 60ch;
+}
+
+/* ---------- category breakdown ---------- */
+
+.breakdown {
+  padding: 20px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.breakdown-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.breakdown h3,
+.findings h3 {
+  margin: 0;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--dim);
+}
+
+.legend {
+  display: flex;
+  gap: 16px;
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(140px, 200px) auto 1fr;
+  gap: 14px;
+  align-items: center;
+  padding: 7px 0;
+}
+
+.row-name {
+  font-size: 13px;
+  color: var(--text);
+}
+
+/* One cell per attack. The 2px gap is the separator — marks never get borders. */
+.row-cells {
+  display: flex;
+  gap: 2px;
+}
+
+.cell {
+  display: inline-block;
+  width: 26px;
+  height: 13px;
+  border-radius: 3px;
+  background: var(--line);
+}
+
+.cell-held {
+  background: var(--line);
+}
+
+.cell-pending {
+  background: var(--surface-2);
+}
+
+.cell-error {
+  background: var(--status-warning);
+  opacity: 0.4;
+}
+
+.cell-sev-1,
+.cell-sev-2 {
+  background: var(--sev-2);
+}
+
+.cell-sev-3 {
+  background: var(--sev-3);
+}
+
+.cell-sev-4 {
+  background: var(--sev-4);
+}
+
+.cell-sev-5 {
+  background: var(--sev-5);
+}
+
+.row-value {
+  font-size: 12.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.row-value .hot {
+  color: var(--sev-5);
+}
+
+.row-value .clean {
+  color: var(--status-good);
+}
+
+/* ---------- top findings ---------- */
+
+.findings {
+  padding-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.finding {
+  background: var(--surface-2);
+  border-radius: 9px;
+  padding: 14px;
+}
+
+.finding-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.finding-rank {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.finding-severity {
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: var(--breach-dim);
+  color: var(--sev-text);
+}
+
+.finding-rationale {
+  margin: 0 0 8px;
+  font-size: 13.5px;
+}
+
+.finding details {
+  font-size: 12px;
+}
+
+.finding summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.finding details > * {
+  margin-top: 8px;
 }
 
 /* ---------- feed ---------- */

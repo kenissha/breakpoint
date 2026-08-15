@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { PromptInput } from './components/PromptInput'
 import { LiveFeed } from './components/LiveFeed'
+import { ReportSummary } from './components/ReportSummary'
 import { streamAssessment } from './lib/sse'
 import type {
   AssessmentSummary,
@@ -160,6 +161,10 @@ export default function App() {
           )}
           {phase === 'running' && <span className="pulse">streaming…</span>}
         </div>
+      )}
+
+      {summary && run && (
+        <ReportSummary summary={summary} cards={cards} categories={run.categories} />
       )}
 
       <LiveFeed

@@ -3,6 +3,7 @@ using Breakpoint.Server.Configuration;
 using Breakpoint.Server.Endpoints;
 using Breakpoint.Server.Llm;
 using Breakpoint.Server.Services;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.Extensions.Options;
 
 // Load server/.env before the host reads configuration, so the LLM_* values are visible
@@ -56,6 +57,27 @@ builder.Services.AddCors(cors => cors.AddPolicy(DevCorsPolicy, policy => policy
 var app = builder.Build();
 
 app.UseCors(DevCorsPolicy);
+
+// Sits ahead of the endpoints so an unreadable body answers with JSON instead of the
+// developer exception page's stack trace. Once /api/assess has started streaming the
+// response cannot be rewritten, which is why that endpoint reports failures as a
+// run_error event of its own rather than relying on this.
+app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
+{
+    var failure = context.Features.Get<IExceptionHandlerFeature>()?.Error;
+    var malformedRequest = failure is BadHttpRequestException;
+
+    context.Response.StatusCode = malformedRequest
+        ? StatusCodes.Status400BadRequest
+        : StatusCodes.Status500InternalServerError;
+
+    await context.Response.WriteAsJsonAsync(new
+    {
+        error = malformedRequest
+            ? "The request body could not be read as JSON."
+            : "The server hit an unexpected error."
+    });
+}));
 
 app.MapAssessEndpoint();
 app.MapDiagnosticsEndpoints();
